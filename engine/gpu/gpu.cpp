@@ -35,4 +35,20 @@ void Gpu::init(const std::string& dir) {
     ici.ppEnabledExtensionNames = iexts.data();
     VK_CHECK(vkCreateInstance(&ici, nullptr, &instance));
 
+    // device
+    vkEnumeratePhysicalDevices(instance, &n, nullptr);
+    if (n == 0) {fprintf(stderr, "No GPU with Vulkan\n"); exit(1); }
+    std::vector<VkPhysicalDevice> devs(n);
+    vkEnumeratePhysicalDevices(instance, &n, devs.data());
+    phys = devs[0];
+    vkGetPhysicalDeviceProperties(phys, &props);
+    printf("GPU: %s\n", props.deviceName);
+
+    vkGetPhysicalDeviceQueueFamilyProperties(phys, &n, nullptr);
+    std::vector<VkQueueFamilyProperties> qfs(n);
+    vkGetPhysicalDeviceQueueFamilyProperties(phys, &n, qfs.data());
+    qf = UINT32_MAX;
+    for (uint32_t i = 0; i < n; i++)
+        if ((qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && qfs[i].timestampValidBits > 0) { qf = i; break; }
+    if (qf == UINT32_MAX) { fprintf(stderr, "Brak kolejki compute z timestampami\n"); exit(1); }
 }
