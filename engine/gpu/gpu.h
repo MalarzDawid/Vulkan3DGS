@@ -66,7 +66,7 @@ private:
     VkQueryPool qpool = VK_NULL_HANDLE;
     static constexpr uint32_t kMaxQueries = 64;
     std::vector<std::string> labels;
-    PFN_vkCmdPushDescriptorSet2KHR pushDescriptorSet = nullptr;
+    PFN_vkCmdPushDescriptorSetKHR pushDescriptorSet = nullptr;
     std::vector<Kernel> kernels;
 };
 

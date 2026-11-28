@@ -50,7 +50,7 @@ void Gpu::init(const std::string& dir) {
     qf = UINT32_MAX;
     for (uint32_t i = 0; i < n; i++)
         if ((qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && qfs[i].timestampValidBits > 0) { qf = i; break; }
-    if (qf == UINT32_MAX) { fprintf(stderr, "Brak kolejki compute z timestampami\n"); exit(1); }
+    if (qf == UINT32_MAX) { fprintf(stderr, "No compute queue with timestamps\n"); exit(1); }
 
     vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, nullptr);
     std::vector<VkExtensionProperties> dexts(n);
@@ -62,4 +62,56 @@ void Gpu::init(const std::string& dir) {
     enabled.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
     if (hasExt(dexts, "VK_KHR_portability_subset")) enabled.push_back("VK_KHR_portability_subset");
 
+    VkPhysicalDeviceSubgroupProperties sub{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES};
+    VkPhysicalDeviceProperties2 p2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    p2.pNext = &sub;
+    vkGetPhysicalDeviceProperties2(phys, &p2);
+    subgroupSize = sub.subgroupSize;
+
+    VkPhysicalDeviceShaderAtomicFloatFeaturesEXT af{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT};
+    VkPhysicalDeviceFeatures2 f2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    bool hasAtomicExt = hasExt(dexts, VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
+    if (hasAtomicExt) {
+        f2.pNext = &af;
+        vkGetPhysicalDeviceFeatures2(phys, &f2);
+        atomicFloatAdd = af.shaderBufferFloat32AtomicAdd == VK_TRUE;
+    }
+    if (atomicFloatAdd) enabled.push_back(VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
+    printf("Subgroup: %u threads, float atomicAdd: %s\n", subgroupSize, atomicFloatAdd ? "yes" : "no");
+
+    float prio = 1.0f;
+    VkDeviceQueueCreateInfo qci{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
+    qci.queueFamilyIndex = qf;
+    qci.queueCount = 1;
+    qci.pQueuePriorities = &prio;
+    VkDeviceCreateInfo dci{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
+    dci.queueCreateInfoCount = 1;
+    dci.pQueueCreateInfos = &qci;
+    dci.enabledExtensionCount = (uint32_t)enabled.size();
+    dci.ppEnabledExtensionNames = enabled.data();
+    VkPhysicalDeviceShaderAtomicFloatFeaturesEXT afOn{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT};
+    afOn.shaderBufferFloat32AtomicAdd = VK_TRUE;
+    if (atomicFloatAdd) dci.pNext = &afOn;
+    VK_CHECK(vkCreateDevice(phys, &dci, nullptr, &device));
+    vkGetDeviceQueue(device, qf, 0, &queue);
+
+    pushDescriptorSet = (PFN_vkCmdPushDescriptorSetKHR)vkGetDeviceProcAddr(device, "vkCmdPushDescriptorSetKHR");
+    if (!pushDescriptorSet) { fprintf(stderr, "vkCmdPushDescriptorSetKHR not found\n"); exit(1); }
+
+    // --- command buffer, fence, timestampy ---
+    VkCommandPoolCreateInfo cpi{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    cpi.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
+    cpi.queueFamilyIndex = qf;
+    VK_CHECK(vkCreateCommandPool(device, &cpi, nullptr, &cmdPool));
+    VkCommandBufferAllocateInfo cbai{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO};
+    cbai.commandPool = cmdPool;
+    cbai.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    cbai.commandBufferCount = 1;
+    VK_CHECK(vkAllocateCommandBuffers(device, &cbai, &cmd));
+    VkFenceCreateInfo fci{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    VK_CHECK(vkCreateFence(device, &fci, nullptr, &fence));
+    VkQueryPoolCreateInfo qpci{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    qpci.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    qpci.queryCount = kMaxQueries;
+    VK_CHECK(vkCreateQueryPool(device, &qpci, nullptr, &qpool));
 }
