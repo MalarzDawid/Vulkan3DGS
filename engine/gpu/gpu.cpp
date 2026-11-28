@@ -51,4 +51,15 @@ void Gpu::init(const std::string& dir) {
     for (uint32_t i = 0; i < n; i++)
         if ((qfs[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && qfs[i].timestampValidBits > 0) { qf = i; break; }
     if (qf == UINT32_MAX) { fprintf(stderr, "Brak kolejki compute z timestampami\n"); exit(1); }
+
+    vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, nullptr);
+    std::vector<VkExtensionProperties> dexts(n);
+    vkEnumerateDeviceExtensionProperties(phys, nullptr, &n, dexts.data());
+    std::vector<const char*> enabled;
+    if (!hasExt(dexts, VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME)) {
+        fprintf(stderr, "No VK_KHR_push_descriptor\n"); exit(1);
+    }
+    enabled.push_back(VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME);
+    if (hasExt(dexts, "VK_KHR_portability_subset")) enabled.push_back("VK_KHR_portability_subset");
+
 }
