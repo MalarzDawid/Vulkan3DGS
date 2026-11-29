@@ -1,0 +1,22 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "common.glsl"
+
+layout(local_size_x = 256) in;
+
+layout(std430, binding = 0) buffer Params { float params[]; };
+layout(std430, binding = 1) readonly buffer Grads { float grads[]; };
+layout(std430, binding = 2) buffer M { float m[]; };
+layout(std430, binding = 3) buffer V { float v[]; };
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= pc.n) return;
+    uint k = pc.u1 + i;
+    float g = grads[k];
+    float mk = 0.9 * m[k] + 0.1 * g;
+    float vk = 0.999 * v[k] + 0.001 * g * g;
+    m[k] = mk;
+    v[k] = vk;
+    params[k] -= pc.f0 * (mk / pc.f1) / (sqrt(vk / pc.f2) + 1e-15);
+}
