@@ -319,3 +319,17 @@ void Gpu::submitAndWait() {
     for (uint32_t i = 1; i < nq; i++)
         timings.push_back({labels[i], double(ts[i] - ts[i - 1]) * props.limits.timestampPeriod * 1e-6});
 }
+
+void Gpu::destroy() {
+    vkDeviceWaitIdle(device);
+    for (auto& k : kernels) {
+        vkDestroyPipeline(device, k.pipe, nullptr);
+        vkDestroyPipelineLayout(device, k.layout, nullptr);
+        vkDestroyDescriptorSetLayout(device, k.dsl, nullptr);
+    }
+    vkDestroyQueryPool(device, qpool, nullptr);
+    vkDestroyFence(device, fence, nullptr);
+    vkDestroyCommandPool(device, cmdPool, nullptr);
+    vkDestroyDevice(device, nullptr);
+    vkDestroyInstance(instance, nullptr);
+}
