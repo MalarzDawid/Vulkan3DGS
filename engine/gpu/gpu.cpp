@@ -238,3 +238,12 @@ Kernel Gpu::kernel(const std::string& name, uint32_t nbindings) {
 }
 
 
+void Gpu::begin() { 
+    VkCommandBufferBeginInfo bi{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
+    bi.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    VK_CHECK(vkBeginCommandBuffer(cmd, &bi));
+    vkCmdResetQueryPool(cmd, qpool, 0, kMaxQueries);
+    labels.clear();
+    labels.push_back("start");
+    vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qpool, 0);
+}
