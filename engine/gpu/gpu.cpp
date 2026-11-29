@@ -251,3 +251,34 @@ void Gpu::begin() {
 void Gpu::fill(Buffer& b, uint32_t value) {
     vkCmdFillBuffer(cmd, b.buf, 0, VK_WHOLE_SIZE, value);
 }
+
+void Gpu::dispatch(Kernel& k, std::initializer_list<Buffer*> bufs, const PushConst& pc, 
+    uint32_t gx, uint32_t gy, uint32_t gz) {
+    
+    if (bufs.size() != k.nbindings) {
+        fprintf(stderr, "%s: expected %u buffers, got %zu\n", k.name.c_str(), k.nbindings, bufs.size());
+        exit(1);
+    }
+
+    std::vector<VkDescriptorBufferInfo> infos;
+    std::vector<VkWriteDescriptorSet> writes;
+    infos.reserve(bufs.size());
+
+    for (Buffer* b : bufs) infos.push_back({b->buf, 0, VK_WHOLE_SIZE});
+    for (uint32_t i = 0; i < infos.size(); i++) {
+        VkWriteDescriptorSet w{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        w.dstBinding = i;
+        w.descriptorCount = 1;
+        w.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        w.pBufferInfo = &infos[i];
+        writes.push_back(w);
+    }
+    vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, k.pipe);
+    pushDescriptorSet(cmd, VK_PIPELINE_BIND_POINT_COMPUTE, k.layout, 0,
+                      (uint32_t)writes.size(), writes.data());
+    vkCmdPushConstants(cmd, k.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(PushConst), &pc);
+    if (gx && gy && gz) vkCmdDispatch(cmd, gx, gy, gz);
+}
+
+
+
