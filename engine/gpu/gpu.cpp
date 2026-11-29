@@ -145,3 +145,11 @@ Buffer Gpu::alloc(size_t bytes) {
     memset(b.ptr, 0, bytes);
     return b;
 }
+
+void Gpu::free(Buffer& b) {
+    if (!b.buf) return;
+    vkUnmapMemory(device, b.mem);
+    vkDestroyBuffer(device, b.buf, nullptr);
+    vkFreeMemory(device, b.mem, nullptr);
+    b = Buffer{};
+}
