@@ -153,3 +153,88 @@ void Gpu::free(Buffer& b) {
     vkFreeMemory(device, b.mem, nullptr);
     b = Buffer{};
 }
+
+Kernel Gpu::kernel(const std::string& name, uint32_t nbindings) {
+    std::string spvPath = shaderDir + "/" + name + ".spv";
+    std::ifstream f(spvPath, std::ios::binary | std::ios::ate);
+    if (!f) {fprintf(stderr, "Cannot open %s\n", spvPath.c_str()); exit(1); }
+    size_t size = f.tellg();
+    std::vector<uint32_t> code(size / 4);
+    f.seekg(0);
+    f.read(reinterpret_cast<char*>(code.data()), size);
+
+    Kernel k;
+    k.name = name;
+    k.nbindings = nbindings;
+
+    VkShaderModuleCreateInfo smci{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+
+    smci.codeSize = code.size() * 4;
+    smci.pCode = code.data();
+
+    VkShaderModule sm;
+    VK_CHECK(vkCreateShaderModule(device, &smci, nullptr, &sm));
+
+    std::vector<VkDescriptorSetLayoutBinding> binds(nbindings);
+
+    for (uint32_t i = 0; i < nbindings; i++) {
+        binds[i] = {};
+        binds[i].binding = i;
+        binds[i].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        binds[i].descriptorCount = 1;
+        binds[i].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+    }
+
+    VkDescriptorSetLayoutCreateInfo dslci{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
+
+    dslci.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_PUSH_DESCRIPTOR_BIT_KHR;
+    dslci.bindingCount = nbindings;
+    dslci.pBindings = binds.data();
+
+    VK_CHECK(vkCreateDescriptorSetLayout(
+        device, &dslci, nullptr, &k.dsl
+    ));
+
+    VkPushConstantRange pcr{
+        VK_SHADER_STAGE_COMPUTE_BIT, 
+        0,
+        sizeof(PushConst)
+    };
+
+    VkPipelineLayoutCreateInfo plci{
+        VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO
+    };
+
+    plci.setLayoutCount = 1;
+    plci.pSetLayouts = &k.dsl;
+    plci.pushConstantRangeCount = 1;
+    plci.pPushConstantRanges = &pcr;
+
+    VK_CHECK(vkCreatePipelineLayout(
+        device, &plci, nullptr, &k.layout
+    ));
+
+    VkComputePipelineCreateInfo cpci{
+        VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO
+    };
+    cpci.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+    cpci.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+    cpci.stage.module = sm;
+    cpci.stage.pName = "main";
+    cpci.layout = k.layout;
+
+    VK_CHECK(vkCreateComputePipelines(
+        device,
+        VK_NULL_HANDLE,
+        1,
+        &cpci,
+        nullptr,
+        &k.pipe
+    ));
+
+    vkDestroyShaderModule(device, sm, nullptr);
+    kernels.push_back(k);
+    return k;
+}
+
+
