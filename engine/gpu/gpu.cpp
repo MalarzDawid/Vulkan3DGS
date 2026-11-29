@@ -289,3 +289,9 @@ void Gpu::barrier() {
     VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
     0, 1, &mb, 0, nullptr, 0, nullptr);
 }
+
+void Gpu::mark(const char* label) {
+    if (labels.size() >= kMaxQueries) return;
+    vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qpool, (uint32_t)labels.size());
+    labels.push_back(label);
+}
