@@ -115,3 +115,33 @@ void Gpu::init(const std::string& dir) {
     qpci.queryCount = kMaxQueries;
     VK_CHECK(vkCreateQueryPool(device, &qpci, nullptr, &qpool));
 }
+
+
+Buffer Gpu::alloc(size_t bytes) {
+    Buffer b;
+    b.bytes = bytes;
+    VkBufferCreateInfo bci{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    bci.size = bytes;
+    bci.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VK_CHECK(vkCreateBuffer(device, &bci, nullptr, &b.buf));
+
+    VkMemoryRequirements req;
+    vkGetBufferMemoryRequirements(device, b.buf, &req);
+    VkPhysicalDeviceMemoryProperties mp;
+    vkGetPhysicalDeviceMemoryProperties(phys, &mp);
+    const VkMemoryPropertyFlags want = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
+    uint32_t type = UINT32_MAX;
+    for (uint32_t i = 0; i < mp.memoryTypeCount; i++)
+        if ((req.memoryTypeBits & (1u << i)) && (mp.memoryTypes[i].propertyFlags & want) == want) { type = i; break; }
+    if (type == UINT32_MAX) { fprintf(stderr, "No host-visible coherent memory type\n"); exit(1); }
+
+    VkMemoryAllocateInfo mai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+    mai.allocationSize = req.size;
+    mai.memoryTypeIndex = type;
+    VK_CHECK(vkAllocateMemory(device, &mai, nullptr, &b.mem));
+    VK_CHECK(vkBindBufferMemory(device, b.buf, b.mem, 0));
+    VK_CHECK(vkMapMemory(device, b.mem, 0, VK_WHOLE_SIZE, 0, &b.ptr));
+    memset(b.ptr, 0, bytes);
+    return b;
+}
