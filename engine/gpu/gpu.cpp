@@ -247,3 +247,7 @@ void Gpu::begin() {
     labels.push_back("start");
     vkCmdWriteTimestamp(cmd, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, qpool, 0);
 }
+
+void Gpu::fill(Buffer& b, uint32_t value) {
+    vkCmdFillBuffer(cmd, b.buf, 0, VK_WHOLE_SIZE, value);
+}
