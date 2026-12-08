@@ -5,7 +5,6 @@
 #include <cstdio>
 #include <fstream>
 #include <algorithm>
-#include <cmath>
 
 
 bool savePPM(
@@ -105,15 +104,57 @@ int main(int argc, char** argv) {
 
     gpu.submitAndWait();
 
-    bool saved = savePPM(
+    Buffer target = gpu.alloc(
+        camera.width * camera.height * 3 * sizeof(float)
+    );
+
+    float* color = model.colors.as<float>();
+
+    // Set target color
+    color[0] = 0.0f;
+    color[1] = 0.0f;
+    color[2] = 1.0f;
+
+    gpu.begin();
+
+    gpu.dispatch(
+        rasterize,
+        {
+            &projected,
+            &model.opacities,
+            &model.colors,
+            &target
+        },
+        rasterPc,
+        (camera.width + 7) / 8,
+        (camera.height + 7) / 8
+    );
+    
+    gpu.submitAndWait();
+
+    color[0] = 1.0f;
+    color[1] = 0.0f;
+    color[2] = 0.0f;
+
+    bool savedRender = savePPM(
         "render.ppm",
         image.as<float>(),
         camera.width,
         camera.height
     );
 
-    printf("Image saved: %s\n", saved ? "yes": "no");
+    bool savedTarget = savePPM(
+        "target.ppm",
+        target.as<float>(),
+        camera.width,
+        camera.height
+    );
+
+    printf("Render saved: %s\n", savedRender ? "yes": "no");
+    printf("Target saved: %s\n", savedTarget ? "yes": "no");
+    
     gpu.free(image);
+    gpu.free(target);
     gpu.free(projected);
     model.destroy(gpu);
     gpu.destroy();
