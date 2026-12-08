@@ -1,0 +1,55 @@
+#version 450
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Positions {
+    float positions[];
+};
+
+layout(std430, binding = 1) readonly buffer Scales {
+    float scales[];
+};
+
+layout(std430, binding = 2) writeonly buffer Projected {
+    vec4 projected[];
+};
+
+layout(push_constant) uniform PushConst {
+    uint n;
+    uint u1;
+    float fx;
+    float fy;
+    float cx;
+    float cy;
+    uint pad[2];
+} pc;
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+
+    if (i >= pc.n) {
+        return;
+    }
+
+    uint base = i * 3;
+    
+    float x = positions[base + 0];
+    float y = positions[base + 1];
+    float z = positions[base + 2];
+
+    if (z <= 0.01) {
+        projected[i] = vec4(0.0);
+        return;
+    }
+
+    float sx = scales[base + 0];
+    float sy = scales[base + 1];
+
+    float u = pc.fx * x / z + pc.cx;
+    float v = pc.fy * y / z + pc.cy;
+
+    float sigmaX = pc.fx * sx / z;
+    float sigmaY = pc.fy * sy / z;
+
+    projected[i] = vec4(u, v, sigmaX, sigmaY);
+}

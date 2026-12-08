@@ -1,64 +1,55 @@
 #include "gpu/gpu.h"
+#include "gpu/camera.h"
+#include "gpu/gaussian.h"
 #include <cmath>
 #include <cstdio>
 
 int main(int argc, char** argv) {
-    const char* shaderDir = argc > 1 ? argv[1] : "shaders";
     Gpu gpu;
+    const char* shaderDir = argc > 1 ? argv[1] : "shaders";
     gpu.init(shaderDir);
 
-    const uint32_t W = 512, H = 512, n = W * H * 3;
-    Buffer params = gpu.alloc(n * sizeof(float));
-    Buffer target = gpu.alloc(n * sizeof(float));
-    Buffer grads = gpu.alloc(n * sizeof(float));
-    Buffer m = gpu.alloc(n * sizeof(float));
-    Buffer v = gpu.alloc(n * sizeof(float));
+    CameraModel camera;
+    GaussianModel model;
+    model.init(gpu, 1);
+    model.initTestScene();
 
-    float* t = target.as<float>();
-    for (uint32_t y = 0; y < H; y++)
-        for (uint32_t x = 0; x < W; x++)
-            for (uint32_t c = 0; c < 3; c++)
-                t[(y * W + x) * 3 + c] = 0.5f + 0.5f * sinf(0.05f * x * (c + 1)) * cosf(0.03f * y * (3 - c));
+    Buffer projected = gpu.alloc(
+        model.count * 4 * sizeof(float)
+    );
 
-    Kernel kGrad = gpu.kernel("fit_grad", 3);
-    Kernel kAdam = gpu.kernel("adam", 4);
-    const uint32_t groups = (n + 255) / 256;
-    double msGrad = 0, msAdam = 0;
+    Kernel project = gpu.kernel("project", 3);
 
-    for (int it = 1; it <= 500; it++) {
-        PushConst pg;
-        pg.n = n;
+    PushConst pc{};
+    pc.n = model.count;
+    pc.f0 = camera.fx;
+    pc.f1 = camera.fy;
+    pc.f2 = camera.cx;
+    pc.f3 = camera.cy;
 
-        PushConst pa;
-        pa.n = n;
-        pa.u1 = 0;
-        pa.f0 = 0.05f;
-        pa.f1 = 1.0f - powf(0.9f, (float)it);
-        pa.f2 = 1.0f - powf(0.999f, (float)it);
+    gpu.begin();
 
-        gpu.begin();
-        gpu.dispatch(kGrad, {&params, &target, &grads}, pg, groups);
-        gpu.barrier();
-        gpu.mark("grad");
-        gpu.dispatch(kAdam, {&params, &grads, &m, &v}, pa, groups);
-        gpu.mark("adam");
-        gpu.submitAndWait();
+    gpu.dispatch(
+        project,
+        {
+            &model.positions,
+            &model.scales,
+            &projected
+        },
+        pc,
+        (model.count + 63) / 64
+    );
 
-        msGrad += gpu.timings[0].second;
-        msAdam += gpu.timings[1].second;
+    gpu.submitAndWait();
 
-        if (it % 100 == 0) {
-            const float* p = params.as<float>();
-            double loss = 0;
-            for (uint32_t i = 0; i < n; i++) {
-                double d = 1.0 / (1.0 + exp(-p[i])) - t[i];
-                loss += d * d;
-            }
-            loss /= n;
-            printf("iter %4d  PSNR %.2f dB  | grad %.3f ms  adam %.3f ms\n",
-                   it, -10.0 * log10(loss), msGrad / it, msAdam / it);
-        }
-    }
+    float* result = projected.as<float>();
+
+    printf("Center: (%f, %f)\n", result[0], result[1]);
+    printf("Sigma: (%f, %f)\n", result[2], result[3]);
+
+    gpu.free(projected);
+    model.destroy(gpu);
     gpu.destroy();
     return 0;
+
 }

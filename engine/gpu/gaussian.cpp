@@ -32,9 +32,9 @@ void GaussianModel::initTestScene() {
     pos[1] = 0.0f;
     pos[2] = 3.0f;
 
-    scl[0] = 1.0f;
-    scl[1] = 1.0f;
-    scl[2] = 1.0f;
+    scl[0] = 0.2f;
+    scl[1] = 0.2f;
+    scl[2] = 0.2f;
    
     rot[0] = 1.0f;
     rot[1] = 0.0f;

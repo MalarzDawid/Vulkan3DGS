@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_program(GLSLANG glslangValidator REQUIRED)
 set(SHADER_SRC ${CMAKE_SOURCE_DIR}/engine/shaders)
 set(SHADER_OUT ${CMAKE_BINARY_DIR}/shaders)
-file(GLOB SHADERS ${SHADER_SRC}/*.comp)
+file(GLOB SHADERS CONFIGURE_DEPENDS ${SHADER_SRC}/*.comp)
 set(SPV_FILES "")
 foreach(src ${SHADERS})
     get_filename_component(name ${src} NAME_WE)
@@ -23,7 +23,9 @@ endforeach()
 add_custom_target(shaders ALL DEPENDS ${SPV_FILES})
 
 # ---------- engine ----------
-add_library(engine STATIC engine/gpu/gpu.cpp)
+add_library(engine STATIC
+    engine/gpu/gpu.cpp
+    engine/gpu/gaussian.cpp)
 target_include_directories(engine PUBLIC engine)
 if(ANDROID)
     target_link_libraries(engine PUBLIC vulkan)
