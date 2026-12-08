@@ -152,7 +152,45 @@ int main(int argc, char** argv) {
 
     printf("Render saved: %s\n", savedRender ? "yes": "no");
     printf("Target saved: %s\n", savedTarget ? "yes": "no");
+
+
+    uint32_t n = camera.width * camera.height * 3;
+    Buffer losses = gpu.alloc(n * sizeof(float));
+
+    Kernel lossKernel = gpu.kernel("mse", 3);
+
+    PushConst lossPc{};
+    lossPc.n = n;
+
+    gpu.begin();
+
+    gpu.dispatch(
+        lossKernel,
+        {
+            &image,
+            &target,
+            &losses,
+        },
+        lossPc,
+        (n + 63) / 64
+    );
+
+    gpu.submitAndWait();
+
+    const float* lossValues = losses.as<float>();
+
+    double totalLoss = 0.0;
+
+    for (uint32_t i = 0; i < n; i++) {
+        totalLoss += lossValues[i];
+    }
+
+    double mse = totalLoss / n;
+
+    printf("MSE Loss: %.8f\n", mse);
     
+
+    gpu.free(losses);
     gpu.free(image);
     gpu.free(target);
     gpu.free(projected);
