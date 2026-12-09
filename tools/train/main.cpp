@@ -189,7 +189,47 @@ int main(int argc, char** argv) {
 
     printf("MSE Loss: %.8f\n", mse);
     
+    Buffer pixelGradients = gpu.alloc(n * sizeof(float));
 
+    gpu.begin();
+
+    Kernel backward = gpu.kernel("backward", 5);
+    gpu.dispatch(
+        backward, 
+        {
+            &projected,
+            &model.opacities,
+            &image,
+            &target,
+            &pixelGradients,
+        },
+        rasterPc,
+        (n + 7) / 8,
+        (n + 7) / 8
+    );
+
+    gpu.submitAndWait();
+
+    const float* gradients = pixelGradients.as<float>();
+
+    double totalGradR = 0.0;
+    double totalGradG = 0.0;
+    double totalGradB = 0.0;
+
+    for (uint32_t i = 0; i < n; i += 3) {
+        totalGradR += gradients[i + 0];
+        totalGradG += gradients[i + 1];
+        totalGradB += gradients[i + 2];
+    }
+
+    printf(
+        "Color gradient: (%.8f, %.8f, %.8f)\n",
+        totalGradR,
+        totalGradG,
+        totalGradB
+    );
+
+    gpu.free(pixelGradients);
     gpu.free(losses);
     gpu.free(image);
     gpu.free(target);

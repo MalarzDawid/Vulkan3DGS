@@ -1,0 +1,71 @@
+#version 450
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(std430, binding = 0) readonly buffer Projected {
+    vec4 projected[];
+};
+
+layout(std430, binding = 1) readonly buffer Opacities {
+    float opacities[];
+};
+
+layout(std430, binding = 2) readonly buffer RenderedImage {
+    float image[];
+};
+
+layout(std430, binding = 3) readonly buffer TargetImage {
+    float target[];
+};
+
+layout(std430, binding = 4) writeonly buffer PixelGradients {
+    float gradients[];
+};
+
+layout(push_constant) uniform PushConst {
+    uint width;
+    uint height;
+} pc;
+
+
+void main() {
+    uint x = gl_GlobalInvocationID.x;
+    uint y = gl_GlobalInvocationID.y;
+
+    if (x >= pc.width || y >= pc.height) {
+        return;
+    }
+
+    uint idx = (y * pc.width + x) * 3;
+
+    vec4 g = projected[0];
+
+    if (g.z <= 0.0 || g.w <= 0.0) {
+        gradients[idx + 0] = 0.0;
+        gradients[idx + 1] = 0.0;
+        gradients[idx + 2] = 0.0;
+        return;
+    }
+
+    float dx = (float(x) + 0.5 - g.x) / g.z;
+    float dy = (float(y) + 0.5 - g.y) / g.w;
+
+    float weight = exp(-0.5 * (dx * dx + dy * dy));
+    float alpha = opacities[0] * weight;
+
+    float n = float(pc.width * pc.height * 3);
+
+    vec3 err = vec3(
+        image[idx + 0] - target[idx + 0],
+        image[idx + 1] - target[idx + 1],
+        image[idx + 2] - target[idx + 2]
+    );
+
+    vec3 dL_dI = 2.0/n * (err);
+    vec3 grad = dL_dI * alpha;
+
+    gradients[idx + 0] = grad.r;
+    gradients[idx + 1] = grad.g;
+    gradients[idx + 2] = grad.b;
+
+}
