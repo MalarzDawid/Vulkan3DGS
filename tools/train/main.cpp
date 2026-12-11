@@ -281,6 +281,35 @@ int main(int argc, char** argv) {
         finalResult[2]
     );
 
+    Kernel optimizer = gpu.kernel("optimizer", 2);
+    uint32_t paramCount = model.count * 3;
+    PushConst pcOptimizer{};
+    pcOptimizer.n = paramCount;
+    pcOptimizer.f0 = 10.0f;
+
+    gpu.begin();
+    gpu.barrier();
+    gpu.dispatch(
+        optimizer,
+        {
+            &model.colors,
+            currentInput
+        },
+        pcOptimizer,
+        (paramCount + 63) / 64
+    );
+
+    gpu.submitAndWait();
+
+    const float* updatedColor = model.colors.as<float>();
+
+    printf(
+        "Updated color: (%.8f, %.8f, %.8f)\n",
+        updatedColor[0],
+        updatedColor[1],
+        updatedColor[2]
+    );
+
 
     gpu.free(scratch);
     gpu.free(pixelGradients);
