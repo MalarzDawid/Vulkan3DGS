@@ -204,8 +204,8 @@ int main(int argc, char** argv) {
             &pixelGradients,
         },
         rasterPc,
-        (n + 7) / 8,
-        (n + 7) / 8
+        (camera.width + 7) / 8,
+        (camera.height + 7) / 8
     );
 
     gpu.submitAndWait();
@@ -229,6 +229,60 @@ int main(int argc, char** argv) {
         totalGradB
     );
 
+
+    uint32_t inputCount = camera.width * camera.height;
+    uint32_t groupSize = 8;
+    uint32_t groupCount = (inputCount + groupSize - 1) / groupSize;
+
+    Buffer scratch = gpu.alloc(groupCount * 3 * sizeof(float));
+
+
+    Buffer* currentInput = &pixelGradients;
+    Buffer* currentOutput = &scratch;
+
+    uint32_t currentCount = inputCount;
+
+    Kernel reduce = gpu.kernel("reduce_rgb", 2);
+
+    PushConst pcReduce{};
+
+    while (currentCount > 1) {
+        uint32_t nextGroupCount =
+            (currentCount + groupSize - 1) / groupSize;
+
+        pcReduce.n = currentCount;
+
+        gpu.begin();
+        gpu.barrier();
+
+        gpu.dispatch(
+            reduce,
+            {
+                currentInput,
+                currentOutput,
+            },
+            pcReduce,
+            nextGroupCount
+        );
+        
+        gpu.submitAndWait();
+
+        std::swap(currentInput, currentOutput);
+        currentCount = nextGroupCount;
+    }
+    
+
+    const float* finalResult = currentInput->as<float>();
+
+    printf(
+        "Color gradient: (%.8f, %.8f, %.8f)\n",
+        finalResult[0],
+        finalResult[1],
+        finalResult[2]
+    );
+
+
+    gpu.free(scratch);
     gpu.free(pixelGradients);
     gpu.free(losses);
     gpu.free(image);

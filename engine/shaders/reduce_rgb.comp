@@ -1,0 +1,57 @@
+#version 450
+
+layout(local_size_x = 8) in;
+
+layout(std430, binding = 0) readonly buffer InputBuffer {
+    float inputData[];
+};
+
+layout(std430, binding = 1) writeonly buffer OutputBuffer {
+    float outputData[];
+};
+
+layout(push_constant) uniform PushConstants {
+    uint inputCount;
+} pc;
+
+shared vec3 values[8];
+
+void main() {
+    uint localID = gl_LocalInvocationIndex;
+    uint globalID = gl_GlobalInvocationID.x;
+    uint groupSize = gl_WorkGroupSize.x;
+    uint groupID = gl_WorkGroupID.x;
+
+    uint base = globalID * 3;
+    // Load input data with zero padding
+    if (globalID < pc.inputCount) {
+        values[localID] = vec3(
+            inputData[base + 0],
+            inputData[base + 1],
+            inputData[base + 2]
+        );
+
+    } else {
+        values[localID] = vec3(0.0);
+    }
+
+    barrier();
+
+    // Perform tree reduction
+    for (uint stride = groupSize / 2; stride > 0; stride /= 2) {
+        if (localID < stride) {
+            values[localID] += values[localID + stride];
+        }
+
+        barrier();
+    }
+
+    // Write partial sum
+    uint baseOutput = groupID * 3;
+
+    if (localID == 0) {
+        outputData[baseOutput + 0] = values[0].r;
+        outputData[baseOutput + 1] = values[0].g;
+        outputData[baseOutput + 2] = values[0].b;
+    }
+}
